@@ -18,6 +18,7 @@
 #include <readline/readline.h>
 #include <readline/history.h>
 #include "sdb.h"
+#include <memory/vaddr.h>
 
 static int is_batch_mode = false;
 
@@ -49,10 +50,15 @@ static int cmd_c(char *args) {
 
 
 static int cmd_q(char *args) {
+  nemu_state.state = NEMU_QUIT;
   return -1;
 }
 
 static int cmd_help(char *args);
+static int cmd_si(char *args);
+static int cmd_info(char *args);
+static int cmd_x(char *args);
+static int cmd_p(char *args);
 
 static struct {
   const char *name;
@@ -62,9 +68,10 @@ static struct {
   { "help", "Display information about all supported commands", cmd_help },
   { "c", "Continue the execution of the program", cmd_c },
   { "q", "Exit NEMU", cmd_q },
-
-  /* TODO: Add more commands */
-
+  { "si","Let the program execute N instructions and then pause its execution",cmd_si},
+  { "info","Enter 'info r' to print the register status or enter 'info w' to print the monitor point information",cmd_info},
+  { "x","Scan memory.input'x 4 'Base Address''to Starting from the initial memory address, output N consecutive 4-bytes in hexadecimal form",cmd_x},
+  { "p","p EXPR , Calculate the expression",cmd_p},
 };
 
 #define NR_CMD ARRLEN(cmd_table)
@@ -90,6 +97,106 @@ static int cmd_help(char *args) {
     printf("Unknown command '%s'\n", arg);
   }
   return 0;
+}
+
+static int cmd_si(char *args)
+{
+  char *arg = strtok(NULL," ");
+  int num;
+
+  if(arg == NULL)
+  {
+    cpu_exec(1);
+    printf("you have executed 1 steps\n");
+    return 0;
+  }
+  else
+  {
+    num = atoi(arg);
+    cpu_exec(num);
+    printf("you have executed %d steps\n",num);
+    return 0;
+  }
+}
+
+static int cmd_info(char *args)
+{
+  char *arg = strtok(NULL," ");
+
+  // 添加对arg是否为NULL的检查
+  if(arg == NULL)
+  {
+    printf("Error: info command requires a parameter. Use 'info r' or 'info w'\n");
+    return 0;
+  }
+
+  if(strcmp(arg, "r")==0)
+  {
+    isa_reg_display();
+    return 0;
+  }
+  else if(strcmp(arg, "w")==0)
+  {
+    printf("Watchpoint functionality not implemented yet.\n");
+    return 0;
+  }
+  else
+  {
+    printf("Unknown parameter '%s'. Choose 'r' or 'w'.\n", arg);
+    return 0;
+  }
+}
+
+static int cmd_x(char *args)
+{
+  char *N = strtok(NULL," ");
+  char *EXPR = strtok(NULL," ");
+  int n;
+  vaddr_t addr;
+  if(N == NULL || EXPR == NULL)
+  {
+    printf("Error: x command requires a parameter. please input right parameter.\n");
+    return 0;
+  }
+  else
+  {
+    sscanf(N,"%d",&n);
+    sscanf(EXPR,"%x",&addr);
+    if(addr + n*4 <= 0x87ffffff)
+    {
+      for(int i = 0;i < n;i ++)
+      {
+        printf("Memory addr:0x%x   value:%08x\n",addr,vaddr_read(addr, 4));
+        addr += 4;
+      }
+      return 0;
+    }
+    else
+    {
+      printf("The address should be between 0x80000000 and 0x87ffffff\n");
+      printf("One memory need 4 bytes, after execution, it exceeds 0x87ffffff\n");
+      return 1;
+    }
+  }
+}
+
+static int cmd_p(char *args)
+{
+  bool success;
+  if(args == NULL)
+  {
+    printf("Error: p command requires a parameter. please input EXPR\n");
+    return 0;
+  }
+  else
+  {
+    word_t result = expr(args,&success);
+
+    if(success == false) printf("invalid expression\n");
+    else  printf("%u\n",result);
+    
+    return 0;
+  }
 }
 
 void sdb_set_batch_mode() {
@@ -134,9 +241,45 @@ void sdb_mainloop() {
   }
 }
 
+void test_expr()
+{
+  FILE *fp = fopen("/home/forest/Desktop/ysyx-workbench/nemu/tools/gen-expr/input","r");
+  if(fp == NULL)  perror("test_expr error");
+
+  word_t correct_result = 0;
+  char *str = 0;
+  ssize_t EXPR = 0;
+  size_t len = 0;
+  bool success;
+
+  while (true)
+  {
+    if(fscanf(fp,"%u",&correct_result) == -1) break;
+    EXPR = getline(&str,&len,fp);
+    str[EXPR - 1] = '\0';
+
+    word_t result = 0;
+    result = expr(str,&success);
+    assert(success);
+    if(result != correct_result)
+    {
+      puts(str);
+      printf("expected: %u, got: %u\n", correct_result, result);
+      assert(0);
+    }
+  }
+  
+  fclose(fp);
+  if (str) free(str);
+
+  Log("expr test pass");
+}
+
 void init_sdb() {
   /* Compile the regular expressions. */
   init_regex();
+
+  //test_expr();
 
   /* Initialize the watchpoint pool. */
   init_wp_pool();

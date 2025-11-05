@@ -23,8 +23,22 @@ const char *regs[] = {
   "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"
 };
 
-void isa_reg_display() {
+void isa_reg_display()
+{
+  printf("==============寄存器状态==============\n");
+  for (int i = 0; i < 32; i++) {
+    printf("%-2s: 0x%08x", regs[i], cpu.gpr[i]);
+    
+    // 每行显示4个寄存器，提高可读性
+    if ((i + 1) % 4 == 0) {
+      printf("\n");
+    } else {
+      printf("\t");
+    }
+  }
+  printf("======================================\n");
 }
+
 
 word_t isa_reg_str2val(const char *s, bool *success) {
   return 0;

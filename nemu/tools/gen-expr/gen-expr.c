@@ -31,8 +31,67 @@ static char *code_format =
 "  return 0; "
 "}";
 
+static int buf_index = 0;
+
+static void gen(char c)
+{
+  if(buf_index >= sizeof(buf) - 1)  return;
+  if(rand()%2 == 0)
+    buf[buf_index++] = ' ';
+  else
+    buf[buf_index++] = c;
+}
+
+static void gen_num()
+{
+  if(buf_index >= sizeof(buf)-12) return;
+  unsigned int num = rand();
+  char str_num[12];
+
+  sprintf(str_num,"%u",num);
+  int len = strlen(str_num);
+  strcpy(buf + buf_index , str_num);
+  buf_index += len;
+}
+
+static void gen_op()
+{
+  switch (rand()%4)
+  {
+  case 0: gen('+'); break;
+  case 1: gen('-'); break;
+  case 2: gen('*'); break;
+  case 3: gen('/'); break;
+  default:  assert(0);
+  }
+}
+
 static void gen_rand_expr() {
   buf[0] = '\0';
+  buf_index = 0;
+  int depth = 0;
+  if(depth > 10)
+  {
+    gen_num();
+    return;
+  }
+  switch (rand()%3)
+  {
+  case 0:
+    gen_num();  
+  break;
+  case 1:
+    gen('(');
+    gen_rand_expr(depth+1);
+    gen(')');
+  break;
+  case 2:
+    gen_rand_expr(depth+1);
+    gen_op();
+    gen_rand_expr(depth+1);
+  break;
+  default:  assert(0);
+  }
 }
 
 int main(int argc, char *argv[]) {

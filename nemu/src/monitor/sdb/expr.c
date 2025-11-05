@@ -21,8 +21,9 @@
 #include <regex.h>
 
 enum {
-  TK_NOTYPE = 256, TK_EQ,
-
+  TK_NOTYPE = 256, 
+  TK_EQ,
+  TK_NUM,
   /* TODO: Add more token types */
 
 };
@@ -38,7 +39,14 @@ static struct rule {
 
   {" +", TK_NOTYPE},    // spaces
   {"\\+", '+'},         // plus
+  {"-" , '-'},
+  {"\\*" , '*'},
+  {"/" , '/'},
+  {"\\(" , '('},
+  {"\\)" , ')'},
   {"==", TK_EQ},        // equal
+  {"[0-9]+" , TK_NUM},
+
 };
 
 #define NR_REGEX ARRLEN(rules)
@@ -95,9 +103,28 @@ static bool make_token(char *e) {
          */
 
         switch (rules[i].token_type) {
-          default: TODO();
-        }
+          case TK_NOTYPE:
 
+          break;
+          case TK_EQ:
+            tokens[nr_token].type = TK_EQ;
+            nr_token++;
+          break;
+          case TK_NUM:
+            tokens[nr_token].type = TK_NUM;
+            if(substr_len > 31)
+            {
+              printf("You need the number of digits to be less than 32\n");
+              return false;
+            }
+            strncpy(tokens[nr_token].str, substr_start, substr_len);
+            tokens[nr_token].str[substr_len] = '\0';
+            nr_token++;
+          break;
+          default:
+          tokens[nr_token].type = rules[i].token_type;
+          nr_token++;
+        }
         break;
       }
     }
@@ -111,6 +138,121 @@ static bool make_token(char *e) {
   return true;
 }
 
+int find_major(int p, int q)
+{
+  int op_pos = -1;
+  int op_type = 0;
+  int paren_count = 0;
+
+  for(int i = p; i<=q ; i++)
+  {
+    if(tokens[i].type == '(')
+      paren_count++;
+    else if (tokens[i].type == ')')
+      paren_count--;
+    else if(paren_count == 0)
+    {
+      int temp_type= 0;
+      switch (tokens[i].type)
+      {
+      case '*': case '/': 
+        temp_type = 2;
+      break;
+      case '+': case '-':
+        temp_type = 3;
+      break;
+      case TK_NUM:
+        continue;
+      default:  assert(0);
+      }
+      if(temp_type > op_type)
+      {
+        op_type = temp_type;
+        op_pos = i;
+      }
+    }
+  }
+  if(op_pos == -1)  return -1;
+  else 
+  {
+    return op_pos;
+  }
+}
+
+bool check_parentheses(int p , int q)
+{
+  if(tokens[p].type != '(' || tokens[q].type != ')')  return false;
+
+  int paren_count = 0;
+  for(int i = p;i <= q ; i++)
+  {
+    if(tokens[i].type == '(') paren_count++;
+    if(tokens[i].type == ')')
+    {
+      paren_count--;
+      if(paren_count == 0 && i != q)  return false;
+    }
+  }
+  return paren_count == 0;
+}
+
+word_t eval(int p,int q,bool *success)
+{
+  int major;
+  if(p > q)
+  {
+    *success = false;
+    return 0;
+  }
+  else if(p == q)
+  {
+    if(tokens[p].type == TK_NUM)
+    {
+      *success = true;
+      return atoi(tokens[p].str);
+    }
+    else
+    {
+      *success = false;
+      return 0;
+    }
+  }
+  else if(check_parentheses(p, q) == true)
+  {
+    return eval(p + 1 , q - 1 , success);
+  }
+  else
+  {
+    major = find_major(p , q);
+    if(major < 0)
+    {
+      *success = false;
+      return 0;
+    }
+  }
+
+  word_t val1 = eval(p,major - 1,success);
+  if(!*success) return 0;
+
+  word_t val2 = eval(major + 1 , q , success);
+  if(!*success) return 0;
+
+  switch (tokens[major].type)
+  {
+    case '+': return val1 + val2;
+    case '-': return val1 - val2;
+    case '*': return val1 * val2;
+    case '/': 
+      if (val2 == 0) 
+      {
+        *success = false;
+        return 0;
+      }
+      return val1 / val2;
+    default:  assert(0);
+  }
+}
+
 
 word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
@@ -118,8 +260,7 @@ word_t expr(char *e, bool *success) {
     return 0;
   }
 
-  /* TODO: Insert codes to evaluate the expression. */
-  TODO();
+  return eval( 0 , nr_token - 1 , success );
 
   return 0;
 }
